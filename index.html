@@ -1,13 +1,724 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OSB Printing Mini App</title>
-<meta http-equiv="refresh" content="0; url=https://sotpharin.github.io/osb-printing-miniapp/">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>OSB Printing Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root { --bg:#fafafa; --card:#fff; --primary:#D20A2E; --text:#111827; --muted:#6b7280; --border:#e5e7eb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    .app-header { background:var(--primary); color:#fff; padding:0.6rem 1rem; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; height:50px; }
+    .app-header h1 { font-size:1.1rem; font-weight:600; }
+    .role-badge { background:rgba(255,255,255,0.2); padding:0.2rem 0.6rem; border-radius:999px; font-size:0.75rem; cursor:pointer; }
+    .main-content { padding:0.5rem 0.75rem 90px; }
+    .section { display:none; }
+    .section.active { display:block; }
+    .card { background:var(--card); border-radius:12px; padding:0.85rem; margin-bottom:0.6rem; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+    .card h2 { font-size:0.95rem; font-weight:600; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.35rem; }
+    .card h2 i { color:var(--primary); }
+    .top-stats { display:grid; grid-template-columns:repeat(2,1fr); gap:0.5rem; margin-bottom:0.6rem; }
+    .top-stat { background:#fff; border-radius:10px; padding:0.75rem; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
+    .top-stat .label { color:var(--muted); font-size:0.75rem; }
+    .top-stat .value { font-size:1.35rem; font-weight:700; }
+    .top-stat .sub { font-size:0.7rem; margin-top:0.1rem; }
+    .top-stat .sub.positive { color:#059669; }
+    .top-stat .sub.negative { color:#dc2626; }
+    .pipeline { display:grid; grid-template-columns:repeat(3,1fr); gap:0.4rem; margin-bottom:0.6rem; }
+    .pipeline-stage { background:#fff; border-radius:10px; padding:0.6rem 0.3rem; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,0.04); cursor:pointer; }
+    .pipeline-stage.active { background:var(--primary); color:#fff; }
+    .pipeline-stage .num { font-size:1.2rem; font-weight:700; }
+    .pipeline-stage .name { font-size:0.65rem; margin-top:0.1rem; line-height:1.2; }
+    .list-item { display:flex; justify-content:space-between; align-items:center; padding:0.55rem 0; border-bottom:1px solid var(--border); }
+    .list-item:last-child { border-bottom:none; }
+    .badge { padding:0.15rem 0.5rem; border-radius:999px; font-size:0.7rem; }
+    .badge.pending { background:#fef3c7; color:#92400e; }
+    .badge.approved { background:#d1fae5; color:#065f46; }
+    .btn { padding:0.4rem 0.8rem; border:none; border-radius:8px; background:var(--primary); color:#fff; cursor:pointer; font-size:0.8rem; }
+    .btn-outline { background:#fff; color:var(--text); border:1px solid var(--border); }
+    .bottom-nav {
+      position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--border);
+      display:flex; justify-content:flex-start; padding:0.3rem 0 0.45rem; z-index:99;
+      overflow-x:auto; -webkit-overflow-scrolling:touch;
+    }
+    .bottom-nav a { min-width:60px; flex-shrink:0; }
+    .bottom-nav a { display:flex; flex-direction:column; align-items:center; gap:0.05rem; font-size:0.6rem; color:#9ca3af; text-decoration:none; padding:0.2rem 0.35rem; border-radius:8px; }
+    .bottom-nav a.active { color:var(--primary); background:#fef2f2; }
+    .bottom-nav i { font-size:1.1rem; }
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; z-index:200; padding:1rem; }
+    .modal-overlay.open { display:flex; }
+    .modal { background:#fff; border-radius:12px; width:100%; max-width:460px; max-height:85vh; overflow-y:auto; padding:1.1rem; }
+    .modal-close { float:right; background:none; border:none; font-size:1.2rem; cursor:pointer; }
+    .detail-row { display:flex; justify-content:space-between; padding:0.35rem 0; border-bottom:1px solid var(--border); font-size:0.85rem; }
+    .search-box { padding:0.4rem 0.6rem; border:1px solid var(--border); border-radius:6px; font-size:0.8rem; }
+  </style>
 </head>
 <body>
-<p>Loading OSB Printing Mini App...</p>
-<p>If not redirected, <a href="tradeflow-miniapp.html">click here</a>.</p>
+  <header class="app-header">
+    <h1>OSB Printing</h1>
+    <div style="display:flex;align-items:center;gap:0.6rem;">
+      <span class="role-badge" id="roleBadge" onclick="showRolePicker()" style="cursor:pointer;">GM</span>
+      <a href="#" onclick="showSection('audit');return false;" style="color:#fff;text-decoration:none;font-size:1.15rem;" title="Settings"><i class="fas fa-cog"></i></a>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <section id="dashboard" class="section active">
+      <div style="margin-bottom:0.5rem;">
+        <input type="text" class="search-box" style="width:100%;" placeholder="Search deals, invoices, samples..." oninput="globalSearch(this.value)">
+      </div>
+      <div style="display:flex;gap:0.3rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+        <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterAll('all')">All</button>
+        <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterAll('pending')">Pending</button>
+        <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterAll('approved')">Approved</button>
+        <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterAll('collect')">Collect</button>
+      </div>
+      <div class="top-stats">
+        <div class="top-stat" style="cursor:pointer;" onclick="showStatDetail('Open deals','29','Deals currently open')"><div class="label">Open deals</div><div class="value">29</div><div class="sub positive">+4 this week</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStatDetail('Pipeline value','$184,200','Total pipeline value')"><div class="label">Pipeline value</div><div class="value">$184,200</div><div class="sub positive">+12%</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStatDetail('Unpaid','$26,750','Unpaid invoices')"><div class="label">Unpaid</div><div class="value">$26,750</div><div class="sub negative">2 overdue</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStatDetail('Paid','$48,320','Paid this month')"><div class="label">Paid</div><div class="value">$48,320</div><div class="sub positive">This month</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStageReport('Quotation','Sales')"><div class="label">Quotations</div><div class="value">6</div><div class="sub">Pending</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStageReport('Sample goods','Procurement')"><div class="label">Samples</div><div class="value">3</div><div class="sub">In transit</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showStageReport('Delivery','Delivery')"><div class="label">Deliveries</div><div class="value">3</div><div class="sub">Active</div></div>
+        <div class="top-stat" style="cursor:pointer;" onclick="showSection('comms')"><div class="label">Late responses</div><div class="value">7</div><div class="sub negative">Groups</div></div>
+      </div>
+      <div class="card" style="margin-bottom:0.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>Total group late responses</strong><br><small>Across all Telegram groups</small></div>
+          <span class="badge pending" style="font-size:1rem;padding:0.3rem 0.7rem;">7</span>
+        </div>
+      </div>
+      <div class="pipeline">
+        <div class="pipeline-stage" data-stage="quotations" onclick="showStageReport('Inquiry','Sales')"><div class="num">4</div><div class="name">Inquiry<br>Sales</div></div>
+        <div class="pipeline-stage active" data-stage="quotations" onclick="showStageReport('Quotation','Sales')"><div class="num">6</div><div class="name">Quotation<br>Sales</div></div>
+        <div class="pipeline-stage" data-stage="sample" onclick="showStageReport('Sample goods','Procurement')"><div class="num">3</div><div class="name">Sample<br>Procurement</div></div>
+        <div class="pipeline-stage" data-stage="agreement" onclick="showStageReport('Agreement','GM')"><div class="num">2</div><div class="name">Agreement<br>GM</div></div>
+        <div class="pipeline-stage" data-stage="po" onclick="showStageReport('PO to vendor','Procurement')"><div class="num">5</div><div class="name">PO<br>Procurement</div></div>
+        <div class="pipeline-stage" data-stage="sample" onclick="showStageReport('QC & packaging','Procurement')"><div class="num">2</div><div class="name">QC<br>Procurement</div></div>
+        <div class="pipeline-stage" data-stage="delivery" onclick="showStageReport('Delivery','Delivery')"><div class="num">3</div><div class="name">Delivery<br>Delivery</div></div>
+        <div class="pipeline-stage" data-stage="invoice" onclick="showStageReport('Invoice','Finance')"><div class="num">4</div><div class="name">Invoice<br>Finance</div></div>
+        <div class="pipeline-stage" onclick="showStageReport('Paid','Finance')"><div class="num">7</div><div class="name">Paid<br>Finance</div></div>
+      </div>
+      <div class="card">
+        <h2 style="display:flex;justify-content:space-between;"><span><i class="fas fa-handshake"></i> Deals needing action</span><a href="#" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View all</a></h2>
+        <div style="display:flex;gap:0.4rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+          <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterDeals('all')">All</button>
+          <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterDeals('quotation')">Quotation</button>
+          <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterDeals('sample')">Sample</button>
+          <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterDeals('delivery')">Delivery</button>
+          <button class="btn btn-outline" style="padding:0.25rem 0.5rem;font-size:0.7rem;" onclick="filterDeals('invoice')">Invoice</button>
+        </div>
+        <div id="dealsList">
+          <div class="list-item" data-stage="quotation" onclick="showDealDetail('Contoso Hotel','D-1042','Quotation','Quote expires in 2 days','$12,480','Dara S.')"><div><strong>Contoso Hotel</strong><br><small>Quotation</small></div><span class="badge pending">$12,480</span></div>
+          <div class="list-item" data-stage="sample" onclick="showDealDetail('Adatum Clinic','D-1031','Sample','Samples due','$3,150','Vanna K.')"><div><strong>Adatum Clinic</strong><br><small>Sample</small></div><span class="badge pending">$3,150</span></div>
+          <div class="list-item" data-stage="delivery" onclick="showDealDetail('Northwind','D-1037','Delivery','Delivery today','$21,300','Dara S.')"><div><strong>Northwind</strong><br><small>Delivery</small></div><span class="badge pending">$21,300</span></div>
+          <div class="list-item" data-stage="invoice" onclick="showDealDetail('Tailspin','D-1033','Invoice','Overdue','$5,640','Sophea M.')"><div><strong>Tailspin</strong><br><small>Invoice</small></div><span class="badge pending">$5,640</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-bolt"></i> Quick Actions</h2>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.4rem;">
+          <button class="btn" onclick="showStageReport('Quotation','Sales')">+ Quotation</button>
+          <button class="btn" onclick="showStageReport('Invoice','Finance')">+ Invoice</button>
+          <button class="btn" onclick="scheduleAction('Delivery','New')">Schedule Delivery</button>
+          <button class="btn" onclick="scheduleAction('Collect Sample','New')">Collect Sample</button>
+          <button class="btn btn-outline" onclick="showSection('comms')">Open Chat</button>
+          <button class="btn btn-outline" onclick="showSection('audit')">Settings</button>
+        </div>
+      </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.4rem;margin-bottom:0.5rem;">
+          <div class="top-stat" style="padding:0.5rem;text-align:center;cursor:pointer;" onclick="showAlertDetails('today')"><div class="label">Today</div><div class="value" style="font-size:1.1rem;color:#dc2626;">3</div></div>
+          <div class="top-stat" style="padding:0.5rem;text-align:center;cursor:pointer;" onclick="showAlertDetails('3days')"><div class="label">3 days</div><div class="value" style="font-size:1.1rem;color:#f59e0b;">5</div></div>
+          <div class="top-stat" style="padding:0.5rem;text-align:center;cursor:pointer;" onclick="showAlertDetails('7days')"><div class="label">7 days</div><div class="value" style="font-size:1.1rem;">8</div></div>
+        </div>
+        <div class="list-item" onclick="showAlertDetails('today')"><div><strong>Today</strong><br><small>INV-088 due, DLV-119 delivery</small></div><span class="badge pending">3</span></div>
+        <div class="list-item" onclick="showAlertDetails('3days')"><div><strong>Before 3 days</strong><br><small>QT-1042 expiring, SMP-220 collect</small></div><span class="badge pending">5</span></div>
+        <div class="list-item" onclick="showAlertDetails('7days')"><div><strong>Before 7 days</strong><br><small>PO-883 payment, Agreement review</small></div><span class="badge pending">8</span></div>
+      </div>
+        <div class="list-item" onclick="scheduleAction('Send Invoice','INV-088')">
+          <div><strong>Send Invoice</strong><br><small>INV-088 • ABC Corp</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();scheduleAction('Send Invoice','INV-088')">Schedule</button>
+        </div>
+        <div class="list-item" onclick="scheduleAction('Delivery','DLV-119')">
+          <div><strong>Delivery</strong><br><small>DLV-119 • ABC Corp</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();scheduleAction('Delivery','DLV-119')">Schedule</button>
+        </div>
+        <div class="list-item" onclick="scheduleAction('Collect Sample','SMP-220')">
+          <div><strong>Collect Sample</strong><br><small>SMP-220 • Partner XYZ</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();scheduleAction('Collect Sample','SMP-220')">Schedule</button>
+        </div>
+        <div class="list-item" onclick="scheduleAction('Validate','QT-1042')">
+          <div><strong>Validate</strong><br><small>QT-1042 • ABC Electronics</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();scheduleAction('Validate','QT-1042')">Schedule</button>
+        </div>
+      </div>
+        <div class="list-item" onclick="editAlert('Collect Sample','SMP-220','Collect')"><div><strong>Collect Sample</strong><br><small>SMP-220 • Partner XYZ</small></div><span class="badge pending">Collect</span></div>
+        <div class="list-item" onclick="editAlert('Collect Payment','INV-088','Collect')"><div><strong>Collect Payment</strong><br><small>INV-088 • ABC Corp</small></div><span class="badge pending">Collect</span></div>
+        <div class="list-item" onclick="editAlert('Tailspin Retail','INV-091','Finance')"><div><strong>Tailspin Retail</strong><br><small>Invoice overdue</small></div><span class="badge pending">Finance</span></div>
+        <div class="list-item" onclick="editAlert('Northwind','DLV-120','Delivery')"><div><strong>Northwind</strong><br><small>Delivery due today</small></div><span class="badge pending">Delivery</span></div>
+      </div>
+    </section>
+
+    <section id="sourcing" class="section">
+      <div class="card">
+        <h2><i class="fas fa-handshake"></i> Partners</h2>
+        <div class="list-item" onclick="editItem('P-001','Partner XYZ','GM','—','Active')"><div><strong>Partner XYZ</strong><br><small>Active partner</small></div><span class="badge approved">Active</span></div>
+        <div class="list-item" onclick="editItem('P-002','Supply Co','GM','—','Active')"><div><strong>Supply Co</strong><br><small>Active partner</small></div><span class="badge approved">Active</span></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-truck"></i> Vendors</h2>
+        <div class="list-item" onclick="editItem('V-001','Vendor A','GM','—','Active')"><div><strong>Vendor A</strong><br><small>Raw materials</small></div><span class="badge approved">Active</span></div>
+        <div class="list-item" onclick="editItem('V-002','Vendor B','GM','—','Active')"><div><strong>Vendor B</strong><br><small>Packaging</small></div><span class="badge approved">Active</span></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-file-alt"></i> Purchase Orders</h2>
+        <div class="list-item" onclick="editItem('PO-883','Vendor A','GM','$6,800','Pending')"><div>PO-883 • Vendor A<br><small>$6,800</small></div><span class="badge pending">Pending</span></div>
+        <div class="list-item" onclick="editItem('PO-884','Vendor B','GM','$4,200','Approved')"><div>PO-884 • Vendor B<br><small>$4,200</small></div><span class="badge approved">Approved</span></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-file-invoice"></i> Selling Quotations</h2>
+        <div class="list-item" onclick="editItem('QT-1042','ABC Electronics','Sales','$12,400','Pending')"><div>QT-1042 • ABC Electronics<br><small>$12,400</small></div><span class="badge pending">Pending</span></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-money-bill"></i> Invoices & Payments</h2>
+        <div class="list-item" onclick="editItem('INV-088','ABC Corp','Finance','$8,750','Unpaid')"><div>INV-088 • ABC Corp<br><small>$8,750</small></div><span class="badge pending">Unpaid</span></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-calendar"></i> Payment Schedule</h2>
+        <div class="list-item" onclick="scheduleAction('Payment','INV-088')"><div>INV-088 • Due Dec 21</div><span class="badge pending">Scheduled</span></div>
+        <div class="list-item" onclick="scheduleAction('Payment','PO-883')"><div>PO-883 • Due Dec 25</div><span class="badge pending">Upcoming</span></div>
+      </div>
+    </section>
+
+    <section id="sales" class="section">
+      <div class="card">
+        <h2><i class="fas fa-handshake"></i> Deals & Quotations</h2>
+        <div class="list-item" onclick="editItem('QT-1042','ABC Electronics','Dara S.','$12,400','Pending')"><div><strong>ABC Electronics</strong><br><small>QT-1042 • $12,400 • Exp: Dec 21</small></div><span class="badge pending">Pending</span></div>
+        <div class="list-item" onclick="editItem('DL-88','Phnom Penh Retail','Vanna K.','—','Negotiating')"><div><strong>Phnom Penh Retail</strong><br><small>Sample sent</small></div><span class="badge approved">Negotiating</span></div>
+        <div class="list-item" onclick="editItem('DL-90','Partner XYZ','Sophea M.','—','Closed')"><div><strong>Partner XYZ</strong><br><small>Agreement signed</small></div><span class="badge approved">Closed</span></div>
+        <button class="btn" style="margin-top:0.5rem;" onclick="showStageReport('Quotation','Sales')">+ New Quotation</button>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-box"></i> Sample Goods</h2>
+        <div class="list-item" onclick="editItem('SMP-221','ABC Electronics','Procurement','—','In Transit')"><div>SMP-221 • ABC Electronics</div><span class="badge pending">In Transit</span></div>
+        <div class="list-item" onclick="editItem('SMP-220','Partner XYZ','Procurement','—','Returned')"><div>SMP-220 • Partner XYZ</div><span class="badge approved">Returned</span></div>
+      </div>
+    </section>
+
+    <section id="finance" class="section">
+      <div class="card">
+        <h2><i class="fas fa-file-invoice"></i> Invoices & Payments</h2>
+        <div class="list-item" onclick="editItem('INV-088','ABC Corp','Finance','$8,750','Unpaid')"><div>INV-088 • ABC Corp<br><small>$8,750 • Exp: Dec 21</small></div><span class="badge pending">Unpaid</span></div>
+        <div class="list-item" onclick="editItem('INV-087','Retail Chain','Finance','$3,200','Paid')"><div>INV-087 • Retail Chain<br><small>$3,200 • Paid</small></div><span class="badge approved">Paid</span></div>
+        <div class="list-item" onclick="editItem('INV-090','Partner XYZ','Finance','$4,200','Partial')"><div>INV-090 • Partner XYZ<br><small>$4,200 • Exp: Dec 25</small></div><span class="badge pending">Partial</span></div>
+        <button class="btn" style="margin-top:0.5rem;" onclick="showStageReport('Invoice','Finance')">Generate Invoice</button>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-calendar-alt"></i> Schedule Payments</h2>
+        <div class="list-item" onclick="editItem('INV-088','ABC Corp','Finance','$8,750','Scheduled')"><div>INV-088 • Due Dec 21</div><span class="badge pending">Scheduled</span></div>
+        <div class="list-item" onclick="editItem('PO-883','Vendor','Finance','$6,800','Upcoming')"><div>PO-883 • Due Dec 25</div><span class="badge pending">Upcoming</span></div>
+      </div>
+    </section>
+
+    <section id="ops" class="section">
+      <div class="card">
+        <h2><i class="fas fa-clipboard-check"></i> QC & Packaging</h2>
+        <div class="list-item" onclick="editItem('B-441','Batch B-441','Ops','—','QC In Progress')"><div>Batch B-441 • Sample <span class="badge pending">QC In Progress</span></div></div>
+        <div class="list-item" onclick="editItem('B-440','Batch B-440','Ops','—','QC Passed')"><div>Batch B-440 • Finished <span class="badge approved">QC Passed</span></div></div>
+        <button class="btn" style="margin-top:0.5rem;" onclick="alert('QC started')">Start QC</button>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-boxes"></i> Stock Control</h2>
+        <div class="list-item" onclick="editItem('RM-A','Raw Material A','Ops','—','In Stock')"><div>Raw Material A <span class="badge approved">In Stock</span></div></div>
+        <div class="list-item" onclick="editItem('PKG-01','Packaging Box','Ops','—','Low')"><div>Packaging Box <span class="badge pending">Low</span></div></div>
+      </div>
+    </section>
+
+    <section id="delivery" class="section">
+      <div class="card">
+        <h2><i class="fas fa-map-marker-alt"></i> Live Delivery Map</h2>
+        <iframe src="https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d15635.0!2d104.9282!3d11.5564!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e0!3m2!1sen!2skh!4v1" width="100%" height="220" style="border:0; border-radius:10px;" allowfullscreen loading="lazy"></iframe>
+        <div style="display:flex; gap:0.4rem; margin-top:0.5rem;">
+          <button class="btn" style="flex:1;" onclick="alert('Refreshing live locations...')">Refresh</button>
+          <button class="btn btn-outline" style="flex:1;" onclick="showFullMap()">Full Map</button>
+        </div>
+      </div>
+        <div class="list-item" onclick="editItem('DLV-119','ABC Corp','Delivery','—','In Transit')"><div>DLV-119 • ABC Corp<br><small>In transit</small></div><span class="badge pending">On the way</span></div>
+        <div class="list-item" onclick="editItem('DLV-118','Retail Chain','Delivery','—','Completed')"><div>DLV-118 • Retail Chain<br><small>Delivered</small></div><span class="badge approved">Completed</span></div>
+        <button class="btn" style="margin-top:0.5rem;" onclick="alert('Map view')">Open Map</button>
+      </div>
+    </section>
+
+    <section id="comms" class="section">
+      <div class="card">
+        <h2><i class="fas fa-users"></i> Contacts</h2>
+        <div class="list-item">Customers (48) <button class="btn btn-outline">Chat</button></div>
+        <div class="list-item gm-only">Partners (12) <button class="btn btn-outline">Chat</button></div>
+        <div class="list-item gm-only">Vendors (21) <button class="btn btn-outline">Chat</button></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-clock"></i> Late Responses by Group</h2>
+        <div class="list-item" onclick="openTelegramChat('Sales Team')">
+          <div><strong>Sales Team</strong><br><small>3 late</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();openTelegramChat('Sales Team')">Open Chat</button>
+        </div>
+        <div class="list-item" onclick="openTelegramChat('Customers')">
+          <div><strong>Customers Group</strong><br><small>2 late</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();openTelegramChat('Customers')">Open Chat</button>
+        </div>
+        <div class="list-item" onclick="openTelegramChat('Partners')">
+          <div><strong>Partners Group</strong><br><small>1 late</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();openTelegramChat('Partners')">Open Chat</button>
+        </div>
+        <div class="list-item" onclick="openTelegramChat('Vendors')">
+          <div><strong>Vendors Group</strong><br><small>1 late</small></div>
+          <button class="btn btn-outline" onclick="event.stopPropagation();openTelegramChat('Vendors')">Open Chat</button>
+        </div>
+        <button class="btn" style="margin-top:0.5rem; width:100%;" onclick="addTelegramGroup()">+ Add Group</button>
+      </div>
+        <div class="top-stats">
+          <div class="top-stat"><div class="label">15 min</div><div class="value">3</div></div>
+          <div class="top-stat"><div class="label">30 min</div><div class="value">2</div></div>
+          <div class="top-stat"><div class="label">1 hour</div><div class="value">1</div></div>
+          <div class="top-stat"><div class="label">Over 1h</div><div class="value" style="color:#dc2626;">1</div></div>
+        </div>
+        <div class="list-item"><div><strong>Dara S.</strong></div><span class="badge pending">2</span></div>
+        <div class="list-item"><div><strong>Vanna K.</strong></div><span class="badge pending">2</span></div>
+        <div class="list-item"><div><strong>Sophea M.</strong></div><span class="badge pending">3</span></div>
+      </div>
+    </section>
+
+    <section id="audit" class="section">
+      <div class="card">
+        <h2><i class="fas fa-user-shield"></i> Permissions & Access</h2>
+        <div class="list-item"><div><strong>GM</strong><br><small>Full access</small></div><span class="badge approved">All</span></div>
+        <div class="list-item"><div><strong>Sales</strong><br><small>Deals, quotations, chat</small></div><button class="btn btn-outline" onclick="editPermission('Sales')">Edit</button></div>
+        <div class="list-item"><div><strong>Finance</strong><br><small>Invoices, payments, PO</small></div><button class="btn btn-outline" onclick="editPermission('Finance')">Edit</button></div>
+        <div class="list-item"><div><strong>Ops</strong><br><small>QC, packaging, stock</small></div><button class="btn btn-outline" onclick="editPermission('Ops')">Edit</button></div>
+        <div class="list-item"><div><strong>Delivery</strong><br><small>Deliveries, map, PO/SO</small></div><button class="btn btn-outline" onclick="editPermission('Delivery')">Edit</button></div>
+        <button class="btn" style="margin-top:0.5rem;" onclick="alert('New role created')">+ Add Role</button>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-th-large"></i> Dashboard Modules by Role</h2>
+        <div class="list-item"><div><strong>Sales</strong><br><small>Quotations, Sample, Delivery</small></div><button class="btn btn-outline" onclick="editDashboardModules('sales')">Edit</button></div>
+        <div class="list-item"><div><strong>Finance</strong><br><small>Quotations, Agreement, PO, Invoice</small></div><button class="btn btn-outline" onclick="editDashboardModules('finance')">Edit</button></div>
+        <div class="list-item"><div><strong>Ops</strong><br><small>Sample, Delivery</small></div><button class="btn btn-outline" onclick="editDashboardModules('ops')">Edit</button></div>
+        <div class="list-item"><div><strong>Delivery</strong><br><small>PO, Delivery</small></div><button class="btn btn-outline" onclick="editDashboardModules('delivery')">Edit</button></div>
+      </div>
+      <div class="card">
+        <h2><i class="fas fa-history"></i> Audit Logs</h2>
+        <div id="auditLogList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <a href="#" class="active" data-section="dashboard"><i class="fas fa-home"></i><span>Home</span></a>
+    <a href="#" data-section="sourcing"><i class="fas fa-search-dollar"></i><span>Sourcing</span></a>
+    <a href="#" data-section="sales"><i class="fas fa-handshake"></i><span>Sales</span></a>
+    <a href="#" data-section="finance"><i class="fas fa-file-invoice-dollar"></i><span>Finance</span></a>
+    <a href="#" data-section="ops"><i class="fas fa-boxes"></i><span>Ops</span></a>
+    <a href="#" data-section="delivery"><i class="fas fa-truck"></i><span>Delivery</span></a>
+    <a href="#" data-section="comms"><i class="fas fa-comments"></i><span>Chat</span></a>
+  </nav>
+
+  <div class="modal-overlay" id="detailModal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h3 id="modalTitle">Details</h3>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+    let currentRole = 'gm';
+    const rolePermissions = {
+      gm: ['dashboard','sales','finance','ops','delivery','comms','audit','sourcing'],
+      sales: ['dashboard','sales','comms'],
+      finance: ['dashboard','finance','comms'],
+      ops: ['dashboard','ops','comms'],
+      delivery: ['dashboard','delivery','ops','comms']
+    };
+
+    function reviewApproval(id, type, value) {
+      if (currentRole !== 'gm') { alert('Only GM can approve'); return; }
+      document.getElementById('modalTitle').textContent = 'Approve ' + id;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Type</span><strong>${type}</strong></div>
+        <div class="detail-row"><span>Value</span><strong>${value}</strong></div>
+        <div class="detail-row"><span>Requested by</span><strong>Sales</strong></div>
+        <div style="display:flex;gap:0.5rem;margin-top:1rem;">
+          <button class="btn" style="flex:1;" onclick="approveItem('${id}')">Approve</button>
+          <button class="btn btn-outline" style="flex:1;" onclick="rejectItem('${id}')">Reject</button>
+        </div>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function approveItem(id) {
+      alert(id + ' approved');
+      addAuditLog('GM', 'Approved ' + id);
+      closeModal();
+    }
+
+    function rejectItem(id) {
+      alert(id + ' rejected');
+      addAuditLog('GM', 'Rejected ' + id);
+      closeModal();
+    }
+
+    function showFullMap() {
+      document.getElementById('modalTitle').textContent = 'Full Delivery Map';
+      document.getElementById('modalBody').innerHTML = `
+        <iframe src="https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d15635.0!2d104.9282!3d11.5564!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e0!3m2!1sen!2skh!4v1" width="100%" height="350" style="border:0; border-radius:10px;" allowfullscreen loading="lazy"></iframe>
+        <div style="margin-top:0.5rem; font-size:0.8rem; color:var(--muted);">Phnom Penh • Live deliveries</div>
+        <button class="btn btn-outline" style="width:100%;margin-top:0.5rem;" onclick="closeModal()">Close</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function globalSearch(q) {
+      const query = q.toLowerCase();
+      document.querySelectorAll('.list-item').forEach(el => {
+        const text = el.textContent.toLowerCase();
+        el.style.display = text.includes(query) ? '' : 'none';
+      });
+    }
+
+    function filterAll(status) {
+      document.querySelectorAll('.list-item').forEach(el => {
+        if (status === 'all') {
+          el.style.display = '';
+        } else {
+          const text = el.textContent.toLowerCase();
+          el.style.display = text.includes(status) ? '' : 'none';
+        }
+      });
+    }
+
+    function showStatDetail(title, value, note) {
+      const records = {
+        'Open deals': [
+          { id: 'D-1042', name: 'Contoso Hotel', value: '$12,480' },
+          { id: 'D-1039', name: 'Fabrikam Foods', value: '$8,920' },
+          { id: 'D-1037', name: 'Northwind', value: '$21,300' }
+        ],
+        'Unpaid': [
+          { id: 'INV-088', name: 'ABC Corp', value: '$8,750' },
+          { id: 'INV-090', name: 'Partner XYZ', value: '$4,200' }
+        ],
+        'Paid': [
+          { id: 'INV-087', name: 'Retail Chain', value: '$3,200' },
+          { id: 'INV-086', name: 'Partner A', value: '$5,600' }
+        ]
+      };
+      const list = records[title] || [];
+      let html = `<div style="margin-bottom:0.5rem;color:var(--muted);font-size:0.8rem;">${value} • ${list.length} records</div>`;
+      if (list.length) {
+        list.forEach(r => {
+          html += `<div class="list-item" onclick="editItem('${r.id}','${r.name}','—','${r.value}','Pending')"><div><strong>${r.id}</strong> • ${r.name}</div><span>${r.value}</span></div>`;
+        });
+      } else {
+        html += `<p style="color:var(--muted);font-size:0.85rem;">${note}</p>`;
+      }
+      html += `<button class="btn btn-outline" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Close</button>`;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function showAlertDetails(period) {
+      const items = {
+        today: [
+          { id: 'INV-088', name: 'ABC Corp', detail: 'Invoice due today' },
+          { id: 'DLV-119', name: 'ABC Corp', detail: 'Delivery today' },
+          { id: 'SMP-220', name: 'Partner XYZ', detail: 'Sample collect today' }
+        ],
+        '3days': [
+          { id: 'QT-1042', name: 'ABC Electronics', detail: 'Quote expiring' },
+          { id: 'SMP-221', name: 'ABC Electronics', detail: 'Sample due' },
+          { id: 'PO-883', name: 'Vendor', detail: 'Payment due' },
+          { id: 'INV-090', name: 'Partner XYZ', detail: 'Partial payment' },
+          { id: 'DLV-120', name: 'Retail', detail: 'Delivery scheduled' }
+        ],
+        '7days': [
+          { id: 'AG-102', name: 'Partner XYZ', detail: 'Agreement review' },
+          { id: 'QT-1041', name: 'Fabrikam', detail: 'Quote follow-up' },
+          { id: 'INV-091', name: 'Contoso', detail: 'Invoice due' },
+          { id: 'SMP-219', name: 'Northwind', detail: 'Sample return' },
+          { id: 'PO-882', name: 'Supply Co', detail: 'PO confirmation' },
+          { id: 'DLV-117', name: 'Hotel', detail: 'Delivery window' },
+          { id: 'QT-1040', name: 'Clinic', detail: 'Quote valid' },
+          { id: 'INV-089', name: 'School', detail: 'Payment reminder' }
+        ]
+      };
+      const list = items[period] || [];
+      const title = period === 'today' ? 'Today' : period === '3days' ? 'Before 3 days' : 'Before 7 days';
+      let html = `<div style="margin-bottom:0.5rem;color:var(--muted);font-size:0.8rem;">${list.length} items</div>`;
+      list.forEach(it => {
+        html += `<div class="list-item" onclick="editItem('${it.id}','${it.name}','—','—','Pending')"><div><strong>${it.id}</strong> • ${it.name}<br><small>${it.detail}</small></div></div>`;
+      });
+      html += `<button class="btn btn-outline" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Close</button>`;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function scheduleAction(type, id) {
+      document.getElementById('modalTitle').textContent = 'Schedule ' + type;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Item</span><strong>${id}</strong></div>
+        <div class="detail-row"><span>Date</span><input type="date" id="schedDate" class="search-box"></div>
+        <div class="detail-row"><span>Time</span><input type="time" id="schedTime" class="search-box"></div>
+        <div class="detail-row"><span>Timeline</span>
+          <select id="schedTimeline" class="search-box">
+            <option>Same day</option>
+            <option>1 day before</option>
+            <option>3 days before</option>
+            <option>7 days before</option>
+            <option>Custom</option>
+          </select>
+        </div>
+        <div class="detail-row"><span>Reminder</span><input type="checkbox" id="schedReminder" checked> Send reminder</div>
+        <div class="detail-row"><span>Note</span><input id="schedNote" class="search-box" placeholder="Optional note"></div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="confirmSchedule('${type}','${id}')">Confirm Schedule</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function confirmSchedule(type, id) {
+      const date = document.getElementById('schedDate')?.value || 'TBD';
+      const time = document.getElementById('schedTime')?.value || '';
+      const timeline = document.getElementById('schedTimeline')?.value || '';
+      alert(type + ' for ' + id + ' scheduled: ' + date + ' ' + time + ' (' + timeline + ')');
+      addAuditLog(currentRole.toUpperCase(), 'Scheduled ' + type + ' for ' + id);
+      closeModal();
+    }
+
+    function editAlert(title, id, status) {
+      document.getElementById('modalTitle').textContent = 'Edit Alert: ' + title;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Item</span><strong>${id}</strong></div>
+        <div class="detail-row"><span>Status</span>
+          <select id="alertStatus" class="search-box">
+            <option>Collect</option>
+            <option>Pending</option>
+            <option>Completed</option>
+            <option>Cancelled</option>
+          </select>
+        </div>
+        <div class="detail-row"><span>Schedule</span><input type="date" id="alertSchedule" class="search-box"></div>
+        <div class="detail-row"><span>Note</span><input id="alertNote" class="search-box" placeholder="Add note"></div>
+        <div class="detail-row"><span>Attachment</span><input type="file" accept="image/*,.pdf" style="font-size:0.8rem;"></div>
+        <div style="font-size:0.75rem;color:var(--muted);margin:0.25rem 0;">Photo or file (optional)</div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="alert('Alert updated');closeModal();addAuditLog(currentRole.toUpperCase(),'Updated alert '+id);">Save</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function editPermission(role) {
+      if (currentRole !== 'gm') { alert('Only GM can edit permissions'); return; }
+      document.getElementById('modalTitle').textContent = 'Edit ' + role + ' Access';
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Dashboard</span><input type="checkbox" checked></div>
+        <div class="detail-row"><span>Sales</span><input type="checkbox" ${role==='Sales'?'checked':''}></div>
+        <div class="detail-row"><span>Finance</span><input type="checkbox" ${role==='Finance'?'checked':''}></div>
+        <div class="detail-row"><span>Ops / QC</span><input type="checkbox" ${role==='Ops'?'checked':''}></div>
+        <div class="detail-row"><span>Delivery</span><input type="checkbox" ${role==='Delivery'?'checked':''}></div>
+        <div class="detail-row"><span>Chat</span><input type="checkbox" checked></div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="alert('Permissions saved');closeModal();addAuditLog('GM','Updated '+role+' permissions');">Save</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function showRolePicker() {
+      document.getElementById('modalTitle').textContent = 'Switch Account';
+      document.getElementById('modalBody').innerHTML = `
+        <div class="list-item" onclick="setRole('gm');closeModal();"><div><strong>GM</strong><br><small>Full access</small></div></div>
+        <div class="list-item" onclick="setRole('sales');closeModal();"><div><strong>Sales</strong><br><small>Deals, quotations</small></div></div>
+        <div class="list-item" onclick="setRole('finance');closeModal();"><div><strong>Finance</strong><br><small>Invoices, payments</small></div></div>
+        <div class="list-item" onclick="setRole('ops');closeModal();"><div><strong>Ops / QC</strong><br><small>Stock, packaging</small></div></div>
+        <div class="list-item" onclick="setRole('delivery');closeModal();"><div><strong>Delivery</strong><br><small>Deliveries, map</small></div></div>
+        <button class="btn btn-outline" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Cancel</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function editDashboardModules(role) {
+      if (currentRole !== 'gm') { alert('Only GM can edit'); return; }
+      const modules = ['quotations','agreement','po','invoice','sample','delivery'];
+      const allowed = dashboardAccess[role] || [];
+      let html = `<div style="margin-bottom:0.5rem;color:var(--muted);font-size:0.8rem;">Modules for <strong>${role}</strong></div>`;
+      modules.forEach(m => {
+        html += `<div class="detail-row"><span>${m}</span><input type="checkbox" ${allowed.includes(m)?'checked':''} onchange="updateRoleModule('${role}','${m}',this.checked)"></div>`;
+      });
+      html += `<button class="btn btn-outline" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Done</button>`;
+      document.getElementById('modalTitle').textContent = 'Dashboard Modules';
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function updateRoleModule(role, module, enabled) {
+      if (!dashboardAccess[role]) dashboardAccess[role] = [];
+      if (enabled && !dashboardAccess[role].includes(module)) dashboardAccess[role].push(module);
+      if (!enabled) dashboardAccess[role] = dashboardAccess[role].filter(m => m !== module);
+      addAuditLog('GM', 'Updated ' + role + ' dashboard: ' + module);
+    }
+
+    function toggleModule(module, enabled) {
+      if (currentRole !== 'gm') { alert('Only GM can change dashboard modules'); return; }
+      document.querySelectorAll(`.pipeline-stage[data-stage="${module}"]`).forEach(el => {
+        el.style.display = enabled ? '' : 'none';
+      });
+      addAuditLog('GM', (enabled ? 'Enabled' : 'Disabled') + ' dashboard module: ' + module);
+    }
+
+    function updateDashboardAccess() {
+      const allowed = dashboardAccess[currentRole] || [];
+      document.querySelectorAll('.pipeline-stage').forEach(el => {
+        const stage = el.dataset.stage;
+        if (stage && !allowed.includes(stage) && currentRole !== 'gm') {
+          el.style.display = 'none';
+        } else {
+          el.style.display = '';
+        }
+      });
+    }
+
+    function setRole(role) {
+      currentRole = role;
+      document.getElementById('roleBadge').textContent = role.toUpperCase();
+      document.querySelectorAll('.bottom-nav a').forEach(a => {
+        const sec = a.dataset.section;
+        a.style.display = rolePermissions[role].includes(sec) ? '' : 'none';
+      });
+      document.querySelectorAll('.gm-only').forEach(el => {
+        el.style.display = role === 'gm' ? '' : 'none';
+      });
+      updateDashboardAccess();
+      showSection(role === 'delivery' ? 'delivery' : 'dashboard');
+    }
+    let auditLogs = [];
+
+    function addAuditLog(user, action) {
+      auditLogs.unshift({ time: new Date().toLocaleTimeString(), user, action });
+      renderAudit();
+    }
+    function renderAudit() {
+      const el = document.getElementById('auditLogList');
+      if (!el) return;
+      el.innerHTML = auditLogs.slice(0,10).map(l => `<div class="list-item"><div><strong>${l.user}</strong> ${l.action}<br><small>${l.time}</small></div></div>`).join('') || '<p style="color:var(--muted);font-size:0.85rem;">No logs yet</p>';
+    }
+
+    function filterDeals(stage) {
+      document.querySelectorAll('#dealsList .list-item').forEach(el => {
+        el.style.display = (stage === 'all' || el.dataset.stage === stage) ? '' : 'none';
+      });
+    }
+
+    function showSection(id) {
+      if (currentRole === 'delivery' && id === 'dashboard') {
+        id = 'delivery';
+      }
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById(id)?.classList.add('active');
+      document.querySelectorAll('.bottom-nav a').forEach(a => a.classList.toggle('active', a.dataset.section === id));
+      addAuditLog(currentRole.toUpperCase(), 'Opened ' + id);
+    }
+
+    function showStageReport(stage, team) {
+      const items = [
+        { id: stage.slice(0,3).toUpperCase()+'-001', name: 'Sample Item 1', owner: team, value: '$1,000', status: 'Pending' },
+        { id: stage.slice(0,3).toUpperCase()+'-002', name: 'Sample Item 2', owner: team, value: '$2,500', status: 'In Progress' }
+      ];
+      let html = `<div style="margin-bottom:0.5rem;color:var(--muted);font-size:0.8rem;">${team} • ${items.length} items</div>`;
+      items.forEach(it => {
+        html += `<div class="list-item" onclick="editItem('${it.id}','${it.name}','${it.owner}','${it.value}','${it.status}')"><div><strong>${it.id}</strong> • ${it.name}</div><span class="badge pending">${it.status}</span></div>`;
+      });
+      html += `<button class="btn btn-outline" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Close</button>`;
+      document.getElementById('modalTitle').textContent = stage;
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('detailModal').classList.add('open');
+      addAuditLog(currentRole.toUpperCase(), 'Viewed ' + stage);
+    }
+
+    function editItem(id, name, owner, value, status) {
+      document.getElementById('modalTitle').textContent = 'Edit ' + id;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Name</span><input id="eName" value="${name}" class="search-box"></div>
+        <div class="detail-row"><span>Owner</span><input id="eOwner" value="${owner}" class="search-box"></div>
+        <div class="detail-row"><span>Value</span><input id="eValue" value="${value}" class="search-box"></div>
+        <div class="detail-row"><span>Status</span><select id="eStatus" class="search-box"><option>Pending</option><option>Approved</option><option>Completed</option></select></div>
+        <div class="detail-row"><span>Attachment</span><input type="file" accept="image/*,.pdf" style="font-size:0.8rem;"></div>
+        <div style="font-size:0.75rem;color:var(--muted);">Photo or file (optional)</div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="saveEdit('${id}')">Save</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function saveEdit(id) {
+      const name = document.getElementById('eName')?.value || '';
+      const status = document.getElementById('eStatus')?.value || '';
+      alert('Updated ' + id + ': ' + name + ' → ' + status);
+      addAuditLog(currentRole.toUpperCase(), 'Updated ' + id);
+      closeModal();
+    }
+
+    function showDealDetail(name, id, stage, next, value, owner) {
+      document.getElementById('modalTitle').textContent = name;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>ID</span><strong>${id}</strong></div>
+        <div class="detail-row"><span>Stage</span><strong>${stage}</strong></div>
+        <div class="detail-row"><span>Owner</span><strong>${owner}</strong></div>
+        <div class="detail-row"><span>Value</span><strong>${value}</strong></div>
+        <div class="detail-row"><span>Next</span><strong>${next}</strong></div>
+        <div class="detail-row"><span>Attachment</span><input type="file" accept="image/*,.pdf" style="font-size:0.8rem;"></div>
+        <div style="font-size:0.75rem;color:var(--muted);">Photo or file (optional)</div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="closeModal()">Close</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function closeModal() { document.getElementById('detailModal').classList.remove('open'); }
+
+    function addTelegramGroup() {
+      document.getElementById('modalTitle').textContent = 'Add Telegram Group';
+      document.getElementById('modalBody').innerHTML = `
+        <div class="detail-row"><span>Group Name</span><input id="groupName" class="search-box" placeholder="e.g. Sales Team"></div>
+        <div class="detail-row"><span>Telegram Link</span><input id="groupLink" class="search-box" placeholder="https://t.me/..."></div>
+        <button class="btn" style="width:100%;margin-top:0.75rem;" onclick="saveTelegramGroup()">Add Group</button>
+        <button class="btn btn-outline" style="width:100%;margin-top:0.4rem;" onclick="closeModal()">Cancel</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function saveTelegramGroup() {
+      const name = document.getElementById('groupName').value || 'New Group';
+      const link = document.getElementById('groupLink').value || 'https://t.me/';
+      alert('Group added: ' + name);
+      addAuditLog(currentRole.toUpperCase(), 'Added Telegram group: ' + name);
+      closeModal();
+    }
+
+    function openTelegramChat(group) {
+      if (window.Telegram?.WebApp) {
+        window.Telegram.WebApp.openTelegramLink('https://t.me/');
+        window.Telegram.WebApp.showAlert('Opening ' + group + ' chat in Telegram');
+      } else {
+        alert('Would open Telegram chat: ' + group);
+      }
+      addAuditLog(currentRole.toUpperCase(), 'Opened Telegram chat: ' + group);
+    }
+
+    document.querySelectorAll('.bottom-nav a').forEach(a => {
+      a.addEventListener('click', e => { e.preventDefault(); showSection(a.dataset.section); });
+    });
+    document.getElementById('detailModal')?.addEventListener('click', e => { if (e.target.id === 'detailModal') closeModal(); });
+  </script>
 </body>
 </html>
